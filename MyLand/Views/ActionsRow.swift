@@ -17,14 +17,11 @@ struct ActionsRow: View {
                          isOn: actions.isMicrophoneMuted == true) { actions.toggleMicrophone() }
                 .disabled(actions.isMicrophoneMuted == nil)
                 .opacity(actions.isMicrophoneMuted == nil ? 0.4 : 1)
-            ActionButton(title: actions.darkModeFailed ? "Not allowed" : "Dark mode",
-                         symbol: "moon.fill",
-                         color: .indigo,
-                         isOn: actions.isDark) { actions.toggleDarkMode() }
-                .help("If it isn't allowed, turn it on in Privacy & Security > Automation")
-            ActionButton(title: "Screenshot", symbol: "camera.viewfinder", color: .white, isOn: false) {
-                model.takeScreenshot()
-            }
+            ActionButton(title: actions.screenshotRefused ? "Not allowed" : "Screenshot",
+                         symbol: "camera.viewfinder",
+                         color: .white,
+                         isOn: false) { model.takeScreenshot() }
+                .help("If it isn't allowed, turn it on in Privacy & Security > Screen Recording, then reopen My Land")
         }
     }
 

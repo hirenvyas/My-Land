@@ -2,23 +2,20 @@ import Foundation
 
 enum MusicPlayer: String, CaseIterable {
     case appleMusic = "com.apple.Music"
-    case spotify = "com.spotify.client"
 
     var bundleID: String { rawValue }
 
     var displayName: String {
         switch self {
         case .appleMusic: return "Music"
-        case .spotify: return "Spotify"
         }
     }
 
     /// Broadcast by the player itself on every play, pause and track change.
-    /// Neither app documents this, so a future update could stop it.
+    /// Apple doesn't document this, so a future update could stop it.
     var notificationName: String {
         switch self {
         case .appleMusic: return "com.apple.Music.playerInfo"
-        case .spotify: return "com.spotify.client.PlaybackStateChanged"
         }
     }
 
@@ -36,8 +33,6 @@ struct NowPlaying: Equatable {
     var isPlaying: Bool
     /// In seconds; nil when the player didn't say, such as for radio.
     var duration: TimeInterval?
-    /// In seconds. Spotify sends it along, Music doesn't.
-    var reportedPosition: TimeInterval?
 
     /// The same song gives the same key, playing or paused.
     var trackKey: String { [player.rawValue, title, artist].joined(separator: "\n") }
@@ -56,21 +51,12 @@ struct NowPlaying: Equatable {
               state != "Stopped",
               let title = userInfo["Name"] as? String, !title.isEmpty
         else { return nil }
-        let milliseconds = (userInfo[player == .spotify ? "Duration" : "Total Time"] as? NSNumber)?.doubleValue
+        let milliseconds = (userInfo["Total Time"] as? NSNumber)?.doubleValue
         self.init(player: player,
                   title: title,
                   artist: userInfo["Artist"] as? String ?? "",
                   isPlaying: state == "Playing",
                   duration: milliseconds.flatMap { $0 > 0 ? $0 / 1000 : nil })
-        reportedPosition = (userInfo["Playback Position"] as? NSNumber)?.doubleValue
-    }
-
-    /// Decides what to show after `player` sends an update.
-    static func merge(current: NowPlaying?, player: MusicPlayer, update: NowPlaying?) -> NowPlaying? {
-        guard let current, current.player != player else { return update }
-        // Another player is on show: replace it only with something playing.
-        if let update, update.isPlaying { return update }
-        return current
     }
 }
 
@@ -99,33 +85,27 @@ struct PlayerSnapshot: Equatable {
     var isPlaying: Bool
     var position: TimeInterval?
     var duration: TimeInterval?
-    var artworkURL: URL?
     var title: String
     var artist: String
 
     /// One line per value: state, position and duration in milliseconds,
-    /// artwork address, title, artist. An unavailable value is an empty line.
+    /// title, artist. An unavailable value is an empty line.
     init?(parsing output: String) {
         let lines = output.components(separatedBy: "\n")
-        guard lines.count >= 6, ["playing", "paused"].contains(lines[0]) else { return nil }
+        guard lines.count >= 5, ["playing", "paused"].contains(lines[0]) else { return nil }
         isPlaying = lines[0] == "playing"
         position = Double(lines[1]).map { $0 / 1000 }
         duration = Double(lines[2]).flatMap { $0 > 0 ? $0 / 1000 : nil }
-        artworkURL = URL(string: lines[3]).flatMap { $0.scheme == "https" ? $0 : nil }
-        title = lines[4]
-        artist = lines[5]
+        title = lines[3]
+        artist = lines[4]
     }
 
     /// Whole milliseconds avoid decimal commas on, for example, German Macs.
     /// Every value has its own `try`, because on some macOS versions Music
     /// refuses questions about the track but still tells the position.
     static func script(for player: MusicPlayer) -> String {
-        let durationInMilliseconds = player == .spotify
-            ? "duration of current track"
-            : "((duration of current track) * 1000)"
-        let artwork = player == .spotify ? "try\nset theArtwork to artwork url of current track\nend try" : ""
-        return """
-        set {theState, thePosition, theDuration, theArtwork, theTitle, theArtist} to {"stopped", "", "", "", "", ""}
+        """
+        set {theState, thePosition, theDuration, theTitle, theArtist} to {"stopped", "", "", "", ""}
         tell application id "\(player.bundleID)"
         if player state is playing then set theState to "playing"
         if player state is paused then set theState to "paused"
@@ -133,9 +113,8 @@ struct PlayerSnapshot: Equatable {
         set thePosition to (((player position) * 1000) as integer) as text
         end try
         try
-        set theDuration to (\(durationInMilliseconds) as integer) as text
+        set theDuration to (((duration of current track) * 1000) as integer) as text
         end try
-        \(artwork)
         try
         set theTitle to name of current track
         end try
@@ -143,7 +122,7 @@ struct PlayerSnapshot: Equatable {
         set theArtist to artist of current track
         end try
         end tell
-        return theState & linefeed & thePosition & linefeed & theDuration & linefeed & theArtwork & linefeed & theTitle & linefeed & theArtist
+        return theState & linefeed & thePosition & linefeed & theDuration & linefeed & theTitle & linefeed & theArtist
         """
     }
 }

@@ -169,19 +169,10 @@ final class CoreTests: XCTestCase {
     func testReadsPlayerNotification() {
         XCTAssertEqual(MusicPlayer(notificationName: "com.apple.Music.playerInfo"), .appleMusic)
         XCTAssertNil(MusicPlayer(notificationName: "something.else"))
-        XCTAssertEqual(track(.spotify, "Playing")?.isPlaying, true)
-        XCTAssertEqual(track(.spotify, "Paused")?.isPlaying, false)
-        XCTAssertNil(track(.spotify, "Stopped"))
-        XCTAssertNil(track(.spotify, "Playing", nil))
-    }
-
-    func testPausedPlayerDoesNotReplaceAnother() {
-        let music = track(.appleMusic, "Playing")
-        let merge = NowPlaying.merge
-        XCTAssertEqual(merge(music, .spotify, track(.spotify, "Paused")), music)
-        XCTAssertEqual(merge(music, .spotify, nil), music)
-        XCTAssertEqual(merge(music, .spotify, track(.spotify, "Playing"))?.player, .spotify)
-        XCTAssertNil(merge(music, .appleMusic, nil))
+        XCTAssertEqual(track(.appleMusic, "Playing")?.isPlaying, true)
+        XCTAssertEqual(track(.appleMusic, "Paused")?.isPlaying, false)
+        XCTAssertNil(track(.appleMusic, "Stopped"))
+        XCTAssertNil(track(.appleMusic, "Playing", nil))
     }
 
     // MARK: Battery
@@ -201,18 +192,9 @@ final class CoreTests: XCTestCase {
     // MARK: Playback position
 
     func testReadsDurationInMilliseconds() {
-        let spotify = NowPlaying(player: .spotify, userInfo: ["Player State": "Playing", "Name": "A", "Duration": 201_500])
-        XCTAssertEqual(spotify?.duration, 201.5)
         let music = NowPlaying(player: .appleMusic, userInfo: ["Player State": "Playing", "Name": "A", "Total Time": 60_000])
         XCTAssertEqual(music?.duration, 60)
-        XCTAssertNil(track(.spotify, "Playing")?.duration)
-    }
-
-    func testReadsPositionThatSpotifySends() {
-        let spotify = NowPlaying(player: .spotify,
-                                 userInfo: ["Player State": "Playing", "Name": "A", "Playback Position": 42.5])
-        XCTAssertEqual(spotify?.reportedPosition, 42.5)
-        XCTAssertNil(track(.appleMusic, "Playing")?.reportedPosition)
+        XCTAssertNil(track(.appleMusic, "Playing")?.duration)
     }
 
     func testClockIsCheckedAgainOnlyWhenOld() {
@@ -230,21 +212,19 @@ final class CoreTests: XCTestCase {
     }
 
     func testParsesPlayerAnswer() {
-        let full = PlayerSnapshot(parsing: "playing\n12500\n201000\nhttps://i.scdn.co/image/x\nSong\nBand")
+        let full = PlayerSnapshot(parsing: "playing\n12500\n201000\nSong\nBand")
         XCTAssertEqual(full?.isPlaying, true)
         XCTAssertEqual(full?.position, 12.5)
         XCTAssertEqual(full?.duration, 201)
-        XCTAssertEqual(full?.artworkURL?.host, "i.scdn.co")
         XCTAssertEqual(full?.title, "Song")
         XCTAssertEqual(full?.artist, "Band")
 
-        let partial = PlayerSnapshot(parsing: "paused\n9000\n\n\n\n")
+        let partial = PlayerSnapshot(parsing: "paused\n9000\n\n\n")
         XCTAssertEqual(partial?.position, 9)
         XCTAssertNil(partial?.duration)
-        XCTAssertNil(partial?.artworkURL)
-        XCTAssertNil(PlayerSnapshot(parsing: "stopped\n\n\n\n\n"))
+        XCTAssertEqual(partial?.title, "")
+        XCTAssertNil(PlayerSnapshot(parsing: "stopped\n\n\n\n"))
         XCTAssertNil(PlayerSnapshot(parsing: ""))
-        XCTAssertNil(PlayerSnapshot(parsing: "playing\n1\n1\nfile:///etc/passwd\nA\nB")?.artworkURL)
     }
 
     // MARK: Clipboard

@@ -91,7 +91,8 @@ final class IslandWindowController: NSObject {
             MainActor.assumeIsolated { self?.handleOtherApp(type) }
         }
         let local = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .keyDown]) { [weak self] event in
-            let isEscape = event.type == .keyDown && event.keyCode == Self.escapeKey
+            // While an area is selected for a screenshot, Esc belongs to that.
+            let isEscape = event.type == .keyDown && event.keyCode == Self.escapeKey && event.window is IslandPanel
             MainActor.assumeIsolated {
                 if isEscape { self?.close() } else { self?.pointerMoved() }
             }
