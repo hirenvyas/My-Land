@@ -1,0 +1,41 @@
+# macOS
+.DS_Store
+._*
+.AppleDouble
+.LSOverride
+
+# Xcode: build output and personal settings
+build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+*.xccheckout
+*.moved-aside
+*.xcresult
+
+# Swift Package Manager
+.build/
+.swiftpm/
+
+# Built apps and archives
+*.app
+*.app.dSYM/
+*.dSYM.zip
+*.xcarchive
+*.ipa
+*.dmg
+*.pkg
+*.zip
+
+# Signing files and secrets
+*.p12
+*.cer
+*.mobileprovision
+*.provisionprofile
+.env
+
+# Editors
+.vscode/
+.idea/
+*.swp
