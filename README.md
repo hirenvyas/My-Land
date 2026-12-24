@@ -89,8 +89,9 @@ Version 1.0 was built with Xcode 27.3, for Apple silicon and Intel.
 | --- | --- |
 | Timer, alerts, music data, playback position, clipboard, shelf list, usage, focus rounds, readable text on the cover glow, and size rules | 30 unit tests |
 | Shelf after a restart, battery, CPU and memory, keep awake, microphone access, selecting an area, saving a picture, and internet access | A small test app with the same code and App Sandbox settings |
+| Controlling Music, taking a screenshot, and files dropped from Finder | Tried in the app on a Mac by the project's owner |
 
-**Not checked:** controlling Music, taking a real screenshot and dropping a file from Finder in the sandboxed app, and anything on an Intel Mac.
+**Not checked:** anything on an Intel Mac.
 
 ## Limits
 
