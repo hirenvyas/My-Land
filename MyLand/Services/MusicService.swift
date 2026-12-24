@@ -1,8 +1,8 @@
 import AppKit
 import Observation
 
-/// Follows Apple Music and Spotify through the notifications they broadcast,
-/// and asks them for the position and cover with AppleScript.
+/// Follows Apple Music through the notifications it broadcasts, and asks it
+/// for the position and cover with AppleScript.
 /// macOS has no public way to read what any other app is playing.
 @MainActor
 @Observable
@@ -52,7 +52,7 @@ final class MusicService: NSObject {
     private func findCurrentTrack() async {
         for player in MusicPlayer.allCases where isRunning(player) {
             guard let output = await AppleScriptRunner.run(PlayerSnapshot.script(for: player)),
-                  let snapshot = PlayerSnapshot(parsing: output),
+                  let snapshot = PlayerSnapshot(parsing: output.text),
                   !snapshot.title.isEmpty, nowPlaying == nil else { continue }
             nowPlaying = NowPlaying(player: player,
                                     title: snapshot.title,
@@ -65,10 +65,8 @@ final class MusicService: NSObject {
 
     @objc private func playerChanged(_ notification: Notification) {
         guard let player = MusicPlayer(notificationName: notification.name.rawValue) else { return }
-        let update = NowPlaying(player: player, userInfo: notification.userInfo ?? [:])
         let previous = nowPlaying
-        nowPlaying = NowPlaying.merge(current: previous, player: player, update: update)
-        guard nowPlaying != previous || nowPlaying?.player == player else { return }
+        nowPlaying = NowPlaying(player: player, userInfo: notification.userInfo ?? [:])
         if nowPlaying?.duration == nil, nowPlaying?.trackKey == previous?.trackKey {
             nowPlaying?.duration = previous?.duration
         }
@@ -76,15 +74,13 @@ final class MusicService: NSObject {
         if nowPlaying?.trackKey != previous?.trackKey {
             clock = nil
             clearArtwork()
-            setClock(to: nowPlaying?.reportedPosition)
             refresh()
         } else if let track = nowPlaying {
-            // Asking the player means starting another program, so work the
-            // position out here when the same song was paused or resumed.
-            let counted = clock?.position(at: Date(), duration: track.duration ?? .infinity)
-            setClock(to: track.reportedPosition ?? counted)
+            // Asking the player takes time, so work the position out here
+            // when the same song was paused or resumed.
+            setClock(to: clock?.position(at: Date(), duration: track.duration ?? .infinity))
             // Neither paused nor resumed: the song may have started again.
-            let mayHaveJumped = track.isPlaying == previous?.isPlaying && track.reportedPosition == nil
+            let mayHaveJumped = track.isPlaying == previous?.isPlaying
             if clock == nil || mayHaveJumped { refresh() }
         }
     }
@@ -119,10 +115,10 @@ final class MusicService: NSObject {
             let output = await AppleScriptRunner.run(PlayerSnapshot.script(for: track.player))
             // The song may have changed while the player was answering.
             guard !Task.isCancelled, let self, self.nowPlaying?.trackKey == track.trackKey else { return }
-            if let snapshot = output.flatMap(PlayerSnapshot.init(parsing:)) {
+            if let snapshot = output.flatMap({ PlayerSnapshot(parsing: $0.text) }) {
                 self.apply(snapshot)
             } else {
-                self.loadArtwork(spotifyURL: nil)
+                self.loadArtwork()
             }
         }
     }
@@ -132,14 +128,14 @@ final class MusicService: NSObject {
             clock = PlaybackClock(position: position, measuredAt: Date(), isRunning: snapshot.isPlaying)
         }
         if nowPlaying?.duration == nil { nowPlaying?.duration = snapshot.duration }
-        loadArtwork(spotifyURL: snapshot.artworkURL)
+        loadArtwork()
     }
 
-    private func loadArtwork(spotifyURL: URL?) {
+    private func loadArtwork() {
         guard let track = nowPlaying, artworkKey != track.trackKey else { return }
         artworkKey = track.trackKey
         artworkTask = Task { [weak self] in
-            let image = await ArtworkLoader.load(for: track, spotifyURL: spotifyURL)
+            let image = await ArtworkLoader.load(for: track)
             guard !Task.isCancelled, let self, self.nowPlaying?.trackKey == track.trackKey else { return }
             self.artwork = image?.cover
             self.glow = image?.glow

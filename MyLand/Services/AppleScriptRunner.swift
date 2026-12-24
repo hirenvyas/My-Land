@@ -1,27 +1,30 @@
 import Foundation
 
-/// Runs AppleScript outside this process, so that the permission question
-/// macOS asks the first time can't freeze the island.
+/// Runs AppleScript inside this process, because the App Sandbox gives the
+/// permission to control Music to this app only. It runs away from the main
+/// thread, so that the permission question macOS asks the first time can't
+/// freeze the island.
 enum AppleScriptRunner {
+    struct Output: Sendable {
+        let text: String
+        let data: Data
+    }
+
+    /// One script at a time.
+    private static let queue = DispatchQueue(label: "AppleScriptRunner", qos: .userInitiated)
+
     /// Returns what the script returned, or nil if it failed or was refused.
-    static func run(_ source: String, arguments: [String] = []) async -> String? {
+    static func run(_ source: String) async -> Output? {
         await withCheckedContinuation { continuation in
-            let process = Process()
-            let output = Pipe()
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-            process.arguments = ["-e", source] + arguments
-            process.standardOutput = output
-            process.standardError = FileHandle.nullDevice
-            process.terminationHandler = { finished in
-                let data = output.fileHandleForReading.readDataToEndOfFile()
-                var text = String(decoding: data, as: UTF8.self)
-                if text.hasSuffix("\n") { text.removeLast() }
-                continuation.resume(returning: finished.terminationStatus == 0 ? text : nil)
-            }
-            do {
-                try process.run()
-            } catch {
-                continuation.resume(returning: nil)
+            queue.async {
+                let output: Output? = autoreleasepool {
+                    // A player that hangs must not block later scripts for long.
+                    let script = NSAppleScript(source: "with timeout of 30 seconds\n\(source)\nend timeout")
+                    var error: NSDictionary?
+                    guard let result = script?.executeAndReturnError(&error), error == nil else { return nil }
+                    return Output(text: result.stringValue ?? "", data: result.data)
+                }
+                continuation.resume(returning: output)
             }
         }
     }

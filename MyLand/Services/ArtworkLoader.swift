@@ -13,15 +13,12 @@ struct PreparedArtwork: @unchecked Sendable {
 
 /// Finds the cover of a song.
 enum ArtworkLoader {
-    static func load(for track: NowPlaying, spotifyURL: URL?) async -> PreparedArtwork? {
-        await original(for: track, spotifyURL: spotifyURL).flatMap(prepare)
+    static func load(for track: NowPlaying) async -> PreparedArtwork? {
+        await original(for: track).flatMap(prepare)
     }
 
-    private static func original(for track: NowPlaying, spotifyURL: URL?) async -> NSImage? {
+    private static func original(for track: NowPlaying) async -> NSImage? {
         switch track.player {
-        case .spotify:
-            guard let spotifyURL else { return nil }
-            return await download(spotifyURL)
         case .appleMusic:
             if let image = await askMusicApp() { return image }
             return await searchAppleCatalog(for: track)
@@ -30,20 +27,9 @@ enum ArtworkLoader {
 
     /// Works for songs in the library. Often fails for streamed songs.
     private static func askMusicApp() async -> NSImage? {
-        let file = FileManager.default.temporaryDirectory
-            .appendingPathComponent("MyLand-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: file) }
-        let script = """
-        on run argv
-        tell application id "com.apple.Music" to set cover to raw data of artwork 1 of current track
-        set f to open for access (POSIX file (item 1 of argv)) with write permission
-        write cover to f
-        close access f
-        end run
-        """
-        guard await AppleScriptRunner.run(script, arguments: [file.path]) != nil,
-              let data = try? Data(contentsOf: file) else { return nil }
-        return NSImage(data: data)
+        let script = "tell application id \"com.apple.Music\" to get raw data of artwork 1 of current track"
+        guard let output = await AppleScriptRunner.run(script) else { return nil }
+        return NSImage(data: output.data)
     }
 
     /// Sends the song title and artist to Apple's public iTunes search.

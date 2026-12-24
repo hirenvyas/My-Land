@@ -81,6 +81,7 @@ final class IslandModel {
     }
 
     func takeScreenshot() {
+        guard actions.canTakeScreenshot() else { return }
         collapse()
         actions.takeScreenshot()
     }
